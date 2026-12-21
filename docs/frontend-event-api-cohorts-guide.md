@@ -14,12 +14,12 @@ Events can now belong to **more than one cohort**. This changes what goes inside
 `POST /interface/v1/event/create`
 
 ```bash
-curl 'https://qa-interface.prathamdigital.org/interface/v1/event/create' \
-  -H 'academicyearid: f2692dd5-d2c9-43f3-9bbf-c38fb6d398f9' \
+curl 'https://<interface-base-url>/interface/v1/event/create' \
+  -H 'academicyearid: <academic-year-id>' \
   -H 'accept: application/json, text/plain, */*' \
   -H 'authorization: Bearer <token>' \
   -H 'content-type: application/json' \
-  -H 'tenantid: ef99949b-7f3a-4a5f-806a-e67e683e38f3' \
+  -H 'tenantid: <tenant-id>' \
   --data-raw '{
     "title": "Recurring offline",
     "shortDescription": "",
@@ -27,11 +27,11 @@ curl 'https://qa-interface.prathamdigital.org/interface/v1/event/create' \
     "eventType": "offline",
     "isRestricted": true,
     "autoEnroll": true,
-    "location": "andaman second batch",
+    "location": "Batch A",
     "maxAttendees": 40,
     "status": "live",
-    "createdBy": "cd01dd08-aa99-4b39-82d3-b1d95498d4b0",
-    "updatedBy": "cd01dd08-aa99-4b39-82d3-b1d95498d4b0",
+    "createdBy": "<user-id>",
+    "updatedBy": "<user-id>",
     "idealTime": "120",
     "isRecurring": true,
     "startDatetime": "2026-09-10T18:30:00Z",
@@ -43,7 +43,7 @@ curl 'https://qa-interface.prathamdigital.org/interface/v1/event/create' \
       "courseType": "Foundation Course",
       "subject": "Beyond Classroom",
       "teacherName": "Aditya",
-      "cohortIds": ["3d3ddc57-d7b8-4950-aa69-c678622e1e61"],
+      "cohortIds": ["<cohort-id-1>"],
       "cycleId": "",
       "tenantId": "",
       "type": "planned"
@@ -67,8 +67,8 @@ curl 'https://qa-interface.prathamdigital.org/interface/v1/event/create' \
   "subject": "Beyond Classroom",
   "teacherName": "Aditya",
   "cohortIds": [
-    "3d3ddc57-d7b8-4950-aa69-c678622e1e61",
-    "9c8a9d3e-6b3a-4b3a-9f3a-1a2b3c4d5e6f"
+    "<cohort-id-1>",
+    "<cohort-id-2>"
   ],
   "cycleId": "",
   "tenantId": "",
@@ -83,17 +83,17 @@ The response's `metaData` will come back with `multiSession: true` automatically
 `POST /interface/v1/event/list`
 
 ```bash
-curl 'https://qa-interface.prathamdigital.org/interface/v1/event/list' \
-  -H 'academicyearid: f2692dd5-d2c9-43f3-9bbf-c38fb6d398f9' \
+curl 'https://<interface-base-url>/interface/v1/event/list' \
+  -H 'academicyearid: <academic-year-id>' \
   -H 'accept: application/json, text/plain, */*' \
   -H 'authorization: Bearer <token>' \
   -H 'content-type: application/json' \
-  -H 'tenantid: ef99949b-7f3a-4a5f-806a-e67e683e38f3' \
+  -H 'tenantid: <tenant-id>' \
   --data-raw '{
     "limit": 0,
     "offset": 0,
     "filters": {
-      "cohortIds": ["3d3ddc57-d7b8-4950-aa69-c678622e1e61"],
+      "cohortIds": ["<cohort-id-1>"],
       "startDate": { "after": "2026-09-10T18:30:00Z" },
       "endDate": { "before": "2026-09-11T18:29:59Z" },
       "status": ["live"]
@@ -110,19 +110,19 @@ To find events matching **any** of several cohorts, just pass more ids: `"cohort
 To change which cohorts an event belongs to, send the **full new `cohortIds` array** (not a diff) inside `metadata`:
 
 ```bash
-curl -X PATCH 'https://qa-interface.prathamdigital.org/interface/v1/event/<eventRepetitionId>' \
-  -H 'academicyearid: f2692dd5-d2c9-43f3-9bbf-c38fb6d398f9' \
+curl -X PATCH 'https://<interface-base-url>/interface/v1/event/<eventRepetitionId>' \
+  -H 'academicyearid: <academic-year-id>' \
   -H 'accept: application/json, text/plain, */*' \
   -H 'authorization: Bearer <token>' \
   -H 'content-type: application/json' \
-  -H 'tenantid: ef99949b-7f3a-4a5f-806a-e67e683e38f3' \
+  -H 'tenantid: <tenant-id>' \
   --data-raw '{
-    "updatedBy": "cd01dd08-aa99-4b39-82d3-b1d95498d4b0",
+    "updatedBy": "<user-id>",
     "isMainEvent": true,
     "metadata": {
       "cohortIds": [
-        "3d3ddc57-d7b8-4950-aa69-c678622e1e61",
-        "9c8a9d3e-6b3a-4b3a-9f3a-1a2b3c4d5e6f"
+        "<cohort-id-1>",
+        "<cohort-id-2>"
       ]
     }
   }'
@@ -138,14 +138,14 @@ Notes:
 There's no separate delete endpoint — deletion is a soft-delete via the same edit endpoint, setting `status` to `"archived"`:
 
 ```bash
-curl -X PATCH 'https://qa-interface.prathamdigital.org/interface/v1/event/<eventRepetitionId>' \
-  -H 'academicyearid: f2692dd5-d2c9-43f3-9bbf-c38fb6d398f9' \
+curl -X PATCH 'https://<interface-base-url>/interface/v1/event/<eventRepetitionId>' \
+  -H 'academicyearid: <academic-year-id>' \
   -H 'accept: application/json, text/plain, */*' \
   -H 'authorization: Bearer <token>' \
   -H 'content-type: application/json' \
-  -H 'tenantid: ef99949b-7f3a-4a5f-806a-e67e683e38f3' \
+  -H 'tenantid: <tenant-id>' \
   --data-raw '{
-    "updatedBy": "cd01dd08-aa99-4b39-82d3-b1d95498d4b0",
+    "updatedBy": "<user-id>",
     "isMainEvent": true,
     "status": "archived"
   }'

@@ -44,14 +44,23 @@ export class AttendanceService implements OnModuleInit {
     );
   }
 
+  // These settings are only needed for online-meeting attendance marking, so a missing one
+  // must not stop the service from starting (sessions work without them).
+  private missingSettings(): string[] {
+    return [
+      ['USER_SERVICE', this.userServiceUrl],
+      ['ATTENDANCE_SERVICE', this.attendanceServiceUrl],
+      ['ONLINE_MEETING_ADAPTER', this.onlineMeetingProvider],
+    ]
+      .filter(([, value]) => !value?.trim())
+      .map(([name]) => name);
+  }
+
   onModuleInit() {
-    if (
-      !this.userServiceUrl.trim().length ||
-      !this.attendanceServiceUrl.trim().length ||
-      !this.onlineMeetingProvider.trim().length
-    ) {
-      throw new InternalServerErrorException(
-        `${ERROR_MESSAGES.ENVIRONMENT_VARIABLES_MISSING}: USER_SERVICE, ATTENDANCE_SERVICE`,
+    const missing = this.missingSettings();
+    if (missing.length) {
+      console.warn(
+        `Online-meeting attendance marking is disabled. Missing settings: ${missing.join(', ')}`,
       );
     }
   }
@@ -63,6 +72,13 @@ export class AttendanceService implements OnModuleInit {
     authToken: string,
   ) {
     const apiId = API_ID.MARK_EVENT_ATTENDANCE;
+
+    const missing = this.missingSettings();
+    if (missing.length) {
+      throw new InternalServerErrorException(
+        `${ERROR_MESSAGES.ENVIRONMENT_VARIABLES_MISSING}: ${missing.join(', ')}`,
+      );
+    }
 
     // check event exists
     const eventRepetition = await this.eventRepetitionRepository.findOne({
