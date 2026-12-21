@@ -47,15 +47,29 @@ describe('EventService', () => {
 
     it('matches an event that has any of the requested cohorts, and falls back to the legacy singular cohortId key', async () => {
       const filters = { cohortIds: [cohortIdOne, cohortIdTwo] };
+      const params: any[] = [];
 
-      const query = await service.createSearchQuery(filters, baseQuery);
+      const query = await service.createSearchQuery(filters, baseQuery, params);
 
-      expect(query).toContain(
-        `ed."metadata"->'cohortIds' ?| array['${cohortIdOne}','${cohortIdTwo}']`,
+      expect(query).toContain(`ed."metadata"->'cohortIds' ?| $1::text[]`);
+      expect(query).toContain(`ed."metadata"->>'cohortId' = ANY($1::text[])`);
+      expect(params).toEqual([[cohortIdOne, cohortIdTwo]]);
+    });
+
+    it('passes filter values as parameters instead of putting them in the SQL text', async () => {
+      const title = "x' OR '1'='1";
+      const params: any[] = [];
+
+      const query = await service.createSearchQuery(
+        { title, createdBy: cohortIdOne },
+        baseQuery,
+        params,
       );
-      expect(query).toContain(
-        `ed."metadata"->>'cohortId' = ANY(array['${cohortIdOne}','${cohortIdTwo}'])`,
-      );
+
+      expect(query).not.toContain(title);
+      expect(query).toContain('ed."title" ILIKE $1');
+      expect(query).toContain('er."createdBy" = $2');
+      expect(params).toEqual([`%${title}%`, cohortIdOne]);
     });
 
     it('adds no cohort clause when cohortIds is absent or empty', async () => {

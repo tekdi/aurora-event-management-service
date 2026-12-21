@@ -34,28 +34,33 @@ export class ZoomService implements IOnlineMeetingLocator {
     this.zoomPastMeetings = this.configService.get('ZOOM_PAST_MEETINGS');
   }
 
+  // Zoom is optional: a setup with offline sessions only must start without these settings.
+  private missingSettings(): string[] {
+    return [
+      ['ZOOM_ACCOUNT_ID', this.accountId],
+      ['ZOOM_USERNAME', this.username],
+      ['ZOOM_PASSWORD', this.password],
+      ['ZOOM_AUTH_URL', this.authUrl],
+      ['ZOOM_PAST_MEETINGS', this.zoomPastMeetings],
+    ]
+      .filter(([, value]) => !value?.trim())
+      .map(([name]) => name);
+  }
+
   onModuleInit() {
-    console.log('ZoomService environment config:', {
-      accountId: this.accountId,
-      username: this.username,
-      password: this.password ? '**** (hidden)' : 'Not set',
-      authUrl: this.authUrl,
-      zoomPastMeetings: this.zoomPastMeetings,
-    });
-    if (
-      !this.accountId.trim().length ||
-      !this.username.trim().length ||
-      !this.password.trim().length ||
-      !this.authUrl.trim().length ||
-      !this.zoomPastMeetings.trim().length
-    ) {
-      throw new InternalServerErrorException(
-        ERROR_MESSAGES.ENVIRONMENT_VARIABLES_MISSING,
-      );
+    const missing = this.missingSettings();
+    if (missing.length) {
+      console.warn(`Zoom is not configured. Missing settings: ${missing.join(', ')}`);
     }
   }
 
   async getToken(): Promise<string> {
+    const missing = this.missingSettings();
+    if (missing.length) {
+      throw new InternalServerErrorException(
+        `${ERROR_MESSAGES.ENVIRONMENT_VARIABLES_MISSING}: ${missing.join(', ')}`,
+      );
+    }
     try {
       const auth =
         'Basic ' +
