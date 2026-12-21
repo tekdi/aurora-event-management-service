@@ -20,7 +20,9 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "migration:create": "typeorm-ts-node-commonjs migration:create src/migrations/Migration",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/database/data-source.ts",
-    "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/database/data-source.ts"
+    "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/database/data-source.ts",
+    "db:setup": "ts-node --transpile-only database/setup/cli.ts",
+    "test:db-setup": "jest database/setup"
   },
   "dependencies": {
     "@nestjs/axios": "^3.1.3",
@@ -74,6 +76,10 @@
       "ts"
     ],
     "rootDir": "src",
+    "roots": [
+      "<rootDir>",
+      "<rootDir>/../database"
+    ],
     "testRegex": ".*\\.spec\\.ts$",
     "moduleNameMapper": {
       "^src/(.*)$": "<rootDir>/$1"
