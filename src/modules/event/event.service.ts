@@ -151,20 +151,27 @@ export class EventService {
         OR er."endDateTime" > CURRENT_TIMESTAMP) AND ed.status='live'`;
     }
 
+    // Filter values are passed as query parameters ($1, $2, ...), never inlined into the SQL text.
+    const params: any[] = [];
+
     // if user pass somthing in filter then make query
     if (filters && Object.keys(filters).length > 0) {
-      finalquery = await this.createSearchQuery(filters, finalquery);
+      finalquery = await this.createSearchQuery(filters, finalquery, params);
     }
 
-    // Set default limit and offset if not provided
-    const limit = requestBody.limit ? requestBody.limit : 1000;
-    const offset = requestBody.offset ? requestBody.offset : 0;
+    // Set default limit and offset if not provided (only non-negative integers are accepted)
+    const toNonNegativeInt = (value, fallback: number) => {
+      const n = Number(value);
+      return Number.isInteger(n) && n >= 0 ? n : fallback;
+    };
+    const limit = toNonNegativeInt(requestBody.limit, 0) || 1000;
+    const offset = toNonNegativeInt(requestBody.offset, 0);
 
     // Deterministic order is required for LIMIT/OFFSET paging: without it Postgres may return
     // overlapping/missing rows across pages. eventRepetitionId is unique, so it alone gives a stable order.
     finalquery += ` ORDER BY er."eventRepetitionId" ASC LIMIT ${limit} OFFSET ${offset}`;
 
-    const result = await this.eventRepetitionRepository.query(finalquery);
+    const result = await this.eventRepetitionRepository.query(finalquery, params);
     const totalCount = result[0]?.total_count;
 
     // Add isEnded key based on endDateTime
@@ -189,15 +196,25 @@ export class EventService {
       );
   }
 
-  async createSearchQuery(filters, finalquery) {
+  /**
+   * Appends the WHERE clause for the given filters to finalquery.
+   * Every filter value is pushed to `params` and referenced as $n, so user input never
+   * becomes part of the SQL text.
+   */
+  async createSearchQuery(filters, finalquery, params: any[] = []) {
     let whereClauses = [];
+    const param = (value) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+    const asArray = (value) => (Array.isArray(value) ? value : [value]);
 
     // Handle specific date records
     if (filters?.date) {
       const startDateTime = filters?.date.after; // min date
       const endDateTime = filters?.date.before; // max date ---> seraching on the basis of max date
       whereClauses.push(
-        `(er."startDateTime" <= '${endDateTime}'::timestamp AT TIME ZONE 'UTC' AND er."endDateTime" >= '${startDateTime}'::timestamp AT TIME ZONE 'UTC')`,
+        `(er."startDateTime" <= ${param(endDateTime)}::timestamp AT TIME ZONE 'UTC' AND er."endDateTime" >= ${param(startDateTime)}::timestamp AT TIME ZONE 'UTC')`,
       );
     }
 
@@ -207,7 +224,7 @@ export class EventService {
       const endDateTime = filters.startDate.before;
 
       whereClauses.push(
-        `(er."startDateTime" <= '${endDateTime}' ::timestamp AT TIME ZONE 'UTC' AND er."startDateTime" >= '${startDateTime}' ::timestamp AT TIME ZONE 'UTC')`,
+        `(er."startDateTime" <= ${param(endDateTime)}::timestamp AT TIME ZONE 'UTC' AND er."startDateTime" >= ${param(startDateTime)}::timestamp AT TIME ZONE 'UTC')`,
       );
     }
 
@@ -216,7 +233,7 @@ export class EventService {
       const endDateTime = filters.endDate.before;
 
       whereClauses.push(
-        `(er."startDateTime" <= '${endDateTime}' ::timestamp AT TIME ZONE 'UTC' AND er."endDateTime" >= '${startDateTime}' ::timestamp AT TIME ZONE 'UTC')`,
+        `(er."startDateTime" <= ${param(endDateTime)}::timestamp AT TIME ZONE 'UTC' AND er."endDateTime" >= ${param(startDateTime)}::timestamp AT TIME ZONE 'UTC')`,
       );
     }
 
@@ -224,29 +241,26 @@ export class EventService {
       const startDateTime = filters.endDate.after;
       const endDateTime = filters.endDate.before;
       whereClauses.push(
-        `(er."endDateTime" <= '${endDateTime}' ::timestamp AT TIME ZONE 'UTC' AND er."endDateTime" >= '${startDateTime}' ::timestamp AT TIME ZONE 'UTC')`,
+        `(er."endDateTime" <= ${param(endDateTime)}::timestamp AT TIME ZONE 'UTC' AND er."endDateTime" >= ${param(startDateTime)}::timestamp AT TIME ZONE 'UTC')`,
       );
     }
 
     // Handle eventType filter
     if (filters.eventType && filters.eventType.length > 0) {
-      const eventTypeConditions = filters.eventType
-        .map((eventType) => `ed."eventType" = '${eventType}'`)
-        .join(' OR ');
-      whereClauses.push(`(${eventTypeConditions})`);
+      whereClauses.push(
+        `ed."eventType" = ANY(${param(asArray(filters.eventType))}::text[])`,
+      );
     }
     // Handle title filter with ILIKE
     if (filters.title) {
-      const titleSearch = `%${filters.title}%`;
-      whereClauses.push(`ed."title" ILIKE '${titleSearch}'`);
+      whereClauses.push(`ed."title" ILIKE ${param(`%${filters.title}%`)}`);
     }
 
     // Handle status filter
     if (filters?.status && filters?.status.length > 0) {
-      const statusConditions = filters.status
-        .map((status) => `ed."status" = '${status}'`)
-        .join(' OR ');
-      whereClauses.push(`(${statusConditions})`);
+      whereClauses.push(
+        `ed."status" = ANY(${param(asArray(filters.status))}::text[])`,
+      );
     } else {
       // Add default status condition if no status is passed in the filter
       whereClauses.push(`ed."status" = 'live'`);
@@ -274,22 +288,20 @@ export class EventService {
     }
 
     if (cohortIds && cohortIds.length > 0) {
-      const cohortIdsLiteral = cohortIds
-        .map((cohortId: string) => `'${cohortId}'`)
-        .join(',');
+      const cohortIdsParam = param(cohortIds);
       whereClauses.push(
-        `(ed."metadata"->'cohortIds' ?| array[${cohortIdsLiteral}] OR ed."metadata"->>'cohortId' = ANY(array[${cohortIdsLiteral}]))`,
+        `(ed."metadata"->'cohortIds' ?| ${cohortIdsParam}::text[] OR ed."metadata"->>'cohortId' = ANY(${cohortIdsParam}::text[]))`,
       );
     }
 
     if (filters.hasOwnProperty('attendanceMarked')) {
       whereClauses.push(
-        `er."onlineDetails"->>'attendanceMarked'='${filters?.attendanceMarked}'`,
+        `er."onlineDetails"->>'attendanceMarked' = ${param(String(filters?.attendanceMarked))}`,
       );
     }
 
     if (filters?.createdBy) {
-      whereClauses.push(`er."createdBy" = '${filters.createdBy}'`);
+      whereClauses.push(`er."createdBy" = ${param(filters.createdBy)}`);
     }
 
     // Construct final query
